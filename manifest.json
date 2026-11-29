@@ -1,0 +1,10 @@
+{
+  "name": "Starlight Isle",
+  "short_name": "Starlight Isle",
+  "description": "A cozy 3D open-world exploration game for iOS, Android, and Web",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#7ec8e3",
+  "theme_color": "#7ec8e3"
+}
