@@ -1,0 +1,9 @@
+node_modules/
+dist/
+rose-videos/
+.DS_Store
+*.log
+android/.gradle/
+android/app/build/
+android/build/
+ios/App/Pods/

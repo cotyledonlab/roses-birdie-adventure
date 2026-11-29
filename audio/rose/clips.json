@@ -1,0 +1,40 @@
+{
+  "birdie": [
+    "birdies-1.m4a",
+    "birdies-2.m4a",
+    "tweet-tweet.m4a",
+    "love-you-slow.m4a",
+    "mama-birdies.m4a",
+    "dada-birdies.m4a",
+    "warwren-tweet.m4a"
+  ],
+  "chase": [
+    "chase-birdies.m4a",
+    "chase-carefollie.m4a",
+    "dada-birdies.m4a"
+  ],
+  "wave": [
+    "wave-tweet.m4a",
+    "love-you-slow.m4a",
+    "mama-birdies.m4a",
+    "warwren-tweet.m4a",
+    "mama-dada-warwren.m4a"
+  ],
+  "giggle": [
+    "love-you-giggle.m4a",
+    "giggle-tweet.m4a",
+    "mama-dada-warwren.m4a",
+    "warwren-love.m4a"
+  ],
+  "jump": [
+    "carefollie-1.m4a",
+    "mama-carefollie.m4a"
+  ],
+  "glide": [
+    "carefollie-2.m4a",
+    "dada-carefollie.m4a"
+  ],
+  "feather": [
+    "feather-birdie.m4a"
+  ]
+}
