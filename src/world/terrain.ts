@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import type { BiomeId, TerrainCollider, TerrainSystem } from '../types';
 
 const WORLD_SIZE = 240;
-const TERRAIN_SEGMENTS = 160;
-const WATER_SIZE = 440;
-const WATER_SEGMENTS = 112;
+const TERRAIN_SEGMENTS = 192;
+const WATER_SIZE = 560;
+const WATER_SEGMENTS = 128;
 const ISLAND_RADIUS = 95;
 const WATER_LEVEL = 0;
 
@@ -93,6 +93,223 @@ function fbm2D(x: number, y: number, octaves = 4, lacunarity = 2.02, gain = 0.5)
     freq *= lacunarity;
   }
   return norm > 0 ? sum / norm : 0;
+}
+
+/**
+ * Tileable periodic 2D gradient noise over normalized coordinates u, v in [0, 1).
+ * Wrapping lattice indices modulo integer period guarantees zero texture seams.
+ */
+function tileableNoise2D(u: number, v: number, periodX: number, periodY = periodX): number {
+  const x = u * periodX;
+  const y = v * periodY;
+  const fx = Math.floor(x);
+  const fy = Math.floor(y);
+  const xf = x - fx;
+  const yf = y - fy;
+
+  const xi0 = ((fx % periodX) + periodX) % periodX;
+  const yi0 = ((fy % periodY) + periodY) % periodY;
+  const xi1 = (xi0 + 1) % periodX;
+  const yi1 = (yi0 + 1) % periodY;
+
+  const p0 = PERM[xi0 & 255];
+  const p1 = PERM[xi1 & 255];
+
+  const aa = PERM[(p0 + (yi0 & 255)) & 255] & 7;
+  const ab = PERM[(p0 + (yi1 & 255)) & 255] & 7;
+  const ba = PERM[(p1 + (yi0 & 255)) & 255] & 7;
+  const bb = PERM[(p1 + (yi1 & 255)) & 255] & 7;
+
+  const su = fade(xf);
+  const sv = fade(yf);
+
+  const x1 = lerp(
+    GRAD_X[aa] * xf + GRAD_Y[aa] * yf,
+    GRAD_X[ba] * (xf - 1) + GRAD_Y[ba] * yf,
+    su
+  );
+  const x2 = lerp(
+    GRAD_X[ab] * xf + GRAD_Y[ab] * (yf - 1),
+    GRAD_X[bb] * (xf - 1) + GRAD_Y[bb] * (yf - 1),
+    su
+  );
+
+  return lerp(x1, x2, sv);
+}
+
+function tileableFbm2D(u: number, v: number, basePeriod: number, octaves: number): number {
+  let sum = 0;
+  let amp = 0.5;
+  let norm = 0;
+  let period = basePeriod;
+  for (let i = 0; i < octaves; i++) {
+    sum += amp * tileableNoise2D(u, v, period, period);
+    norm += amp;
+    amp *= 0.5;
+    period *= 2;
+  }
+  return norm > 0 ? sum / norm : 0;
+}
+
+/**
+ * Generates seamless 512x512 procedural ground micro-detail textures:
+ * - albedoMap: warm-neutral velvety grass/sand/soil grain multiplied over vertex colors
+ * - bumpMap: matching relief heightfield for subtle tactile ground micro-shading
+ */
+function createGroundMicroTextures(): {
+  albedoMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+
+  const albedoCanvas = document.createElement('canvas');
+  albedoCanvas.width = size;
+  albedoCanvas.height = size;
+  const albedoCtx = albedoCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bumpCtx = bumpCanvas.getContext('2d');
+
+  if (!albedoCtx || !bumpCtx) {
+    const fallback = new THREE.CanvasTexture(albedoCanvas);
+    return { albedoMap: fallback, bumpMap: fallback };
+  }
+
+  const albedoImg = albedoCtx.createImageData(size, size);
+  const bumpImg = bumpCtx.createImageData(size, size);
+  const aData = albedoImg.data;
+  const bData = bumpImg.data;
+
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+
+      // Multi-scale organic turf/soil mottling
+      const macro = tileableFbm2D(u, v, 8, 3);
+      // Soft velvety blade/ripple grain in two slightly crossed orientations
+      const bladesA = tileableNoise2D(u, v, 36, 18);
+      const bladesB = tileableNoise2D(u, v, 24, 54);
+      // Fine mineral sand & soil pore speckles
+      const micro = tileableNoise2D(u, v, 72, 72);
+      const pores = tileableNoise2D(u + 0.13, v + 0.37, 128, 128);
+
+      const relief = clamp(
+        0.5 + macro * 0.48 + bladesA * 0.24 + bladesB * 0.18 + micro * 0.22 + pores * 0.14,
+        0,
+        1
+      );
+
+      // Keep albedo luminance bright (218..255) so vertex colors remain vibrant while micro-grain reads clearly
+      const baseVal = 236 + (relief - 0.5) * 44;
+      // Subtle warm sunlit tip vs cool mossy pocket tinting
+      const warmTint = (bladesA + macro * 0.5) * 8;
+      const r = clamp(Math.round(baseVal + warmTint * 0.65), 206, 255);
+      const g = clamp(Math.round(baseVal + warmTint * 0.95), 210, 255);
+      const b = clamp(Math.round(baseVal - warmTint * 0.45), 204, 255);
+
+      const idx = (py * size + px) * 4;
+      aData[idx] = r;
+      aData[idx + 1] = g;
+      aData[idx + 2] = b;
+      aData[idx + 3] = 255;
+
+      const bumpByte = clamp(Math.round(relief * 238 + 8), 0, 255);
+      bData[idx] = bumpByte;
+      bData[idx + 1] = bumpByte;
+      bData[idx + 2] = bumpByte;
+      bData[idx + 3] = 255;
+    }
+  }
+
+  albedoCtx.putImageData(albedoImg, 0, 0);
+  bumpCtx.putImageData(bumpImg, 0, 0);
+
+  const albedoMap = new THREE.CanvasTexture(albedoCanvas);
+  albedoMap.colorSpace = THREE.SRGBColorSpace;
+  albedoMap.wrapS = THREE.RepeatWrapping;
+  albedoMap.wrapT = THREE.RepeatWrapping;
+  albedoMap.repeat.set(44, 44);
+  albedoMap.anisotropy = 4;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(44, 44);
+  bumpMap.anisotropy = 4;
+
+  return { albedoMap, bumpMap };
+}
+
+/**
+ * Generates a seamless 256x256 tangent-space normal map of gentle ocean ripples.
+ */
+function createWaterNormalTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const heights = new Float32Array(size * size);
+
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      const swell =
+        Math.sin((u * 4 + v * 2) * Math.PI * 2) * 0.22 +
+        Math.cos((u * 3 - v * 5) * Math.PI * 2) * 0.18;
+      const ripples =
+        tileableNoise2D(u, v, 8, 8) * 0.45 +
+        tileableNoise2D(u + 0.27, v + 0.61, 16, 16) * 0.32 +
+        tileableNoise2D(u + 0.53, v + 0.19, 32, 32) * 0.16;
+      heights[py * size + px] = swell + ripples;
+    }
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return new THREE.CanvasTexture(canvas);
+  }
+
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  const strength = 2.6;
+
+  for (let py = 0; py < size; py++) {
+    const pyPrev = (py - 1 + size) % size;
+    const pyNext = (py + 1) % size;
+    for (let px = 0; px < size; px++) {
+      const pxPrev = (px - 1 + size) % size;
+      const pxNext = (px + 1) % size;
+
+      const hL = heights[py * size + pxPrev];
+      const hR = heights[py * size + pxNext];
+      const hD = heights[pyPrev * size + px];
+      const hU = heights[pyNext * size + px];
+
+      const dx = (hL - hR) * strength;
+      const dy = (hD - hU) * strength;
+      const dz = 1.0;
+      const invLen = 1 / Math.hypot(dx, dy, dz);
+
+      const idx = (py * size + px) * 4;
+      data[idx] = clamp(Math.round((dx * invLen * 0.5 + 0.5) * 255), 0, 255);
+      data[idx + 1] = clamp(Math.round((dy * invLen * 0.5 + 0.5) * 255), 0, 255);
+      data[idx + 2] = clamp(Math.round((dz * invLen * 0.5 + 0.5) * 255), 0, 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+
+  const normalMap = new THREE.CanvasTexture(canvas);
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.repeat.set(28, 28);
+  normalMap.anisotropy = 4;
+  return normalMap;
 }
 
 interface BiomeWeights {
@@ -266,6 +483,29 @@ function determineBiomeAt(x: number, z: number, height: number): BiomeId {
   return 'meadow';
 }
 
+function computeSmoothTerrainNormals(
+  posAttr: THREE.BufferAttribute,
+  normalAttr: THREE.BufferAttribute
+): void {
+  const eps = 0.35;
+  const invTwoEps = 1 / (2 * eps);
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i);
+    const z = posAttr.getZ(i);
+    const hL = sampleTerrainHeight(x - eps, z);
+    const hR = sampleTerrainHeight(x + eps, z);
+    const hD = sampleTerrainHeight(x, z - eps);
+    const hU = sampleTerrainHeight(x, z + eps);
+
+    const nx = (hL - hR) * invTwoEps;
+    const ny = 1.0;
+    const nz = (hD - hU) * invTwoEps;
+    const invLen = 1 / Math.hypot(nx, ny, nz);
+    normalAttr.setXYZ(i, nx * invLen, ny * invLen, nz * invLen);
+  }
+  normalAttr.needsUpdate = true;
+}
+
 function buildTerrainColors(
   geometry: THREE.BufferGeometry,
   posAttr: THREE.BufferAttribute,
@@ -369,11 +609,12 @@ function createWaterMesh(): {
   const posAttr = geom.getAttribute('position') as THREE.BufferAttribute;
   const count = posAttr.count;
   const colors = new Float32Array(count * 4);
+  const depths = new Float32Array(count);
 
-  const cFoam = new THREE.Color('#a8fff5');
-  const cShallow = new THREE.Color('#47e3d4');
-  const cMid = new THREE.Color('#23b4cb');
-  const cDeep = new THREE.Color('#16689e');
+  const cFoam = new THREE.Color('#c8fff8');
+  const cShallow = new THREE.Color('#4af0de');
+  const cMid = new THREE.Color('#23c4db');
+  const cDeep = new THREE.Color('#167db8');
   const tmp = new THREE.Color();
 
   for (let i = 0; i < count; i++) {
@@ -381,22 +622,23 @@ function createWaterMesh(): {
     const z = posAttr.getZ(i);
     const terrainH = sampleTerrainHeight(x, z);
     const depth = Math.max(0, WATER_LEVEL - terrainH);
+    depths[i] = depth;
 
-    if (depth < 0.35) {
-      const t = smoothstep(0, 0.35, depth);
+    if (depth < 0.4) {
+      const t = smoothstep(0, 0.4, depth);
       tmp.copy(cFoam).lerp(cShallow, t);
-    } else if (depth < 2.2) {
-      const t = smoothstep(0.35, 2.2, depth);
+    } else if (depth < 2.3) {
+      const t = smoothstep(0.4, 2.3, depth);
       tmp.copy(cShallow).lerp(cMid, t);
     } else {
-      const t = smoothstep(2.2, 5.2, depth);
+      const t = smoothstep(2.3, 5.4, depth);
       tmp.copy(cMid).lerp(cDeep, t);
     }
 
     const alpha =
       terrainH > 0.35
         ? 0.25
-        : lerp(0.54, 0.94, smoothstep(0, 4.2, depth));
+        : lerp(0.46, 0.94, smoothstep(0, 4.4, depth));
 
     colors[i * 4] = tmp.r;
     colors[i * 4 + 1] = tmp.g;
@@ -405,21 +647,30 @@ function createWaterMesh(): {
   }
 
   geom.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+  geom.setAttribute('aWaterDepth', new THREE.BufferAttribute(depths, 1));
 
+  const waterNormalTex = createWaterNormalTexture();
   const waterUniforms = {
     uTime: { value: 0 },
   };
 
-  const material = new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
-    roughness: 0.16,
-    metalness: 0.14,
+    normalMap: waterNormalTex,
+    normalScale: new THREE.Vector2(0.44, 0.44),
+    roughness: 0.12,
+    metalness: 0.15,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.08,
+    ior: 1.333,
+    reflectivity: 0.9,
     transparent: true,
     opacity: 1.0,
     depthWrite: false,
+    flatShading: false,
   });
 
-  material.customProgramCacheKey = () => 'starlight_water_v1';
+  material.customProgramCacheKey = () => 'starlight_water_v2';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterUniforms.uTime;
 
@@ -427,22 +678,90 @@ function createWaterMesh(): {
       .replace(
         '#include <common>',
         `#include <common>
+        attribute float aWaterDepth;
+        varying float vWaterDepth;
+        varying vec3 vWaterWorldPos;
         uniform float uTime;`
       )
       .replace(
         '#include <beginnormal_vertex>',
         `#include <beginnormal_vertex>
-        float wDx = cos(position.x * 0.22 + uTime * 1.4) * 0.032 + sin((position.x + position.z) * 0.14 - uTime * 0.9) * 0.022;
-        float wDz = sin(position.z * 0.19 - uTime * 1.15) * 0.032 + sin((position.x + position.z) * 0.14 - uTime * 0.9) * 0.022;
+        float shoreAtten = smoothstep(0.0, 1.35, aWaterDepth);
+        float wDx = (cos(position.x * 0.21 + uTime * 1.35) * 0.036 + sin((position.x + position.z) * 0.14 - uTime * 0.95) * 0.026) * shoreAtten;
+        float wDz = (sin(position.z * 0.19 - uTime * 1.15) * 0.036 + sin((position.x + position.z) * 0.14 - uTime * 0.95) * 0.026) * shoreAtten;
         objectNormal = normalize(vec3(-wDx, 1.0, -wDz));`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        float wave1 = sin(position.x * 0.22 + uTime * 1.4) * 0.075;
+        float waveAmp = mix(0.28, 1.0, smoothstep(0.0, 1.35, aWaterDepth));
+        float wave1 = sin(position.x * 0.21 + uTime * 1.35) * 0.075;
         float wave2 = cos(position.z * 0.19 - uTime * 1.15) * 0.065;
         float wave3 = sin((position.x - position.z) * 0.13 + uTime * 0.85) * 0.045;
-        transformed.y += wave1 + wave2 + wave3;`
+        transformed.y += (wave1 + wave2 + wave3) * waveAmp;
+        vWaterDepth = aWaterDepth;
+        vWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying float vWaterDepth;
+        varying vec3 vWaterWorldPos;
+        uniform float uTime;`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#ifdef USE_NORMALMAP_TANGENTSPACE
+          vec2 uvRippleA = vNormalMapUv + vec2(uTime * 0.024, uTime * 0.015);
+          vec2 uvRippleB = vNormalMapUv * 1.52 + vec2(-uTime * 0.018, uTime * 0.028);
+          vec3 mapNA = texture2D( normalMap, uvRippleA ).xyz * 2.0 - 1.0;
+          vec3 mapNB = texture2D( normalMap, uvRippleB ).xyz * 2.0 - 1.0;
+          vec3 mapN = normalize(vec3((mapNA.xy + mapNB.xy) * 0.68, mapNA.z + mapNB.z));
+          mapN.xy *= normalScale;
+          normal = normalize( tbn * mapN );
+        #endif`
+      )
+      .replace(
+        '#include <clearcoat_normal_fragment_maps>',
+        `#ifdef USE_CLEARCOAT
+          clearcoatNormal = normal;
+        #endif`
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `{
+          // Grazing-angle sky reflection Fresnel sheen driven by actual sky irradiance
+          float viewDot = saturate(dot(geometryNormal, geometryViewDir));
+          float fresnel = pow(1.0 - viewDot, 3.6);
+          vec3 skyIrr = vec3(0.72);
+          #ifdef RE_IndirectDiffuse
+            skyIrr = irradiance * 0.46;
+          #endif
+          float skyLum = clamp(max(skyIrr.r, max(skyIrr.g, skyIrr.b)), 0.14, 1.15);
+          vec3 skyReflection = mix(vec3(0.38, 0.85, 0.96), vec3(0.72, 0.93, 1.0), fresnel) * skyLum;
+          outgoingLight = mix(outgoingLight, skyReflection, fresnel * 0.52);
+
+          // Gentle sparkling sun glints across animated wave crests
+          float directSpecLum = max(reflectedLight.directSpecular.r, max(reflectedLight.directSpecular.g, reflectedLight.directSpecular.b));
+          #ifdef USE_CLEARCOAT
+            directSpecLum += max(clearcoatSpecularDirect.r, max(clearcoatSpecularDirect.g, clearcoatSpecularDirect.b));
+          #endif
+          float sparkleMask = 0.45 + 0.55 * sin(vWaterWorldPos.x * 1.85 + uTime * 2.2) * cos(vWaterWorldPos.z * 2.05 - uTime * 1.9);
+          float sunGlint = smoothstep(0.16, 0.95, directSpecLum) * sparkleMask;
+          outgoingLight += vec3(1.0, 0.98, 0.88) * sunGlint * 0.65;
+
+          // Subtle lacy shoreline foam shimmer kissing the beach
+          if (vWaterDepth < 0.65) {
+            float shoreBand = 1.0 - smoothstep(0.05, 0.65, vWaterDepth);
+            float foamWave = sin(vWaterDepth * 15.0 - uTime * 2.4 + sin(vWaterWorldPos.x * 0.35 + vWaterWorldPos.z * 0.35) * 1.4);
+            float lacyFoam = shoreBand * smoothstep(0.25, 0.85, foamWave) * clamp(skyLum, 0.2, 1.0);
+            outgoingLight = mix(outgoingLight, vec3(0.95, 1.0, 0.99), lacyFoam * 0.45);
+            diffuseColor.a = clamp(diffuseColor.a + lacyFoam * 0.28, 0.0, 0.98);
+          }
+        }
+        #include <opaque_fragment>`
       );
   };
 
@@ -470,14 +789,19 @@ export function createTerrain(scene: THREE.Scene): TerrainSystem {
     posAttr.setY(i, sampleTerrainHeight(x, z));
   }
 
-  geometry.computeVertexNormals();
   const normalAttr = geometry.getAttribute('normal') as THREE.BufferAttribute;
+  computeSmoothTerrainNormals(posAttr, normalAttr);
   buildTerrainColors(geometry, posAttr, normalAttr);
 
+  const groundTextures = createGroundMicroTextures();
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.88,
+    map: groundTextures.albedoMap,
+    bumpMap: groundTextures.bumpMap,
+    bumpScale: 0.14,
+    roughness: 0.86,
     metalness: 0.02,
+    flatShading: false,
   });
 
   const mesh = new THREE.Mesh(geometry, material);

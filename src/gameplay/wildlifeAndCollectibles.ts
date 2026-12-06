@@ -23,6 +23,7 @@ export interface WildlifeAndCollectiblesHandle {
   ): {
     progress: CollectibleProgress;
     newToast: string | null;
+    justScored: boolean;
   };
   fireShot(origin: THREE.Vector3, direction: THREE.Vector3): void;
 }
@@ -117,6 +118,8 @@ interface BunnyEntity {
   isHopping: boolean;
   excitedHopsRemaining: number;
   waveCooldown: number;
+  boingTimer: number;
+  boingOriginY: number;
 }
 
 interface DeerEntity {
@@ -131,6 +134,8 @@ interface DeerEntity {
   walkPhase: number;
   waveCooldown: number;
   nodTimer: number;
+  boingTimer: number;
+  boingOriginY: number;
 }
 
 interface ButterflyEntity {
@@ -173,7 +178,7 @@ interface FloatingParticle {
   velocity: THREE.Vector3;
   age: number;
   lifetime: number;
-  kind: 'sparkle' | 'heart' | 'feather';
+  kind: 'sparkle' | 'heart' | 'feather' | 'splash_ring';
   swayPhase: number;
 }
 
@@ -799,39 +804,59 @@ function buildBunnyMesh(coatColor: number): {
   rightEar: THREE.Mesh;
 } {
   const group = new THREE.Group();
-  const coatMat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.85 });
-  const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xffb7c5, roughness: 0.7 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x221b18, roughness: 0.3 });
-  const noseMat = new THREE.MeshStandardMaterial({ color: 0xff8fa3, roughness: 0.5 });
+  const coatMat = new THREE.MeshStandardMaterial({
+    color: coatColor,
+    roughness: 0.78,
+    flatShading: false,
+  });
+  const innerEarMat = new THREE.MeshStandardMaterial({
+    color: 0xffb7c5,
+    roughness: 0.65,
+    flatShading: false,
+  });
+  const tailMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.85,
+    flatShading: false,
+  });
+  const eyeMat = new THREE.MeshStandardMaterial({
+    color: 0x221b18,
+    roughness: 0.25,
+    flatShading: false,
+  });
+  const noseMat = new THREE.MeshStandardMaterial({
+    color: 0xff8fa3,
+    roughness: 0.45,
+    flatShading: false,
+  });
 
   // Plump body
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), coatMat);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 18), coatMat);
   body.scale.set(0.95, 0.85, 1.2);
   body.position.set(0, 0.3, 0);
   body.castShadow = true;
   group.add(body);
 
   // Cute round head
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), coatMat);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 22, 16), coatMat);
   head.position.set(0, 0.52, 0.26);
   head.castShadow = true;
   group.add(head);
 
   // Eyes & pink nose
-  const eyeGeo = new THREE.SphereGeometry(0.032, 8, 8);
+  const eyeGeo = new THREE.SphereGeometry(0.032, 14, 12);
   const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
   leftEye.position.set(-0.095, 0.56, 0.43);
   const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
   rightEye.position.set(0.095, 0.56, 0.43);
   group.add(leftEye, rightEye);
 
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), noseMat);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.03, 14, 12), noseMat);
   nose.position.set(0, 0.5, 0.47);
   group.add(nose);
 
   // Perky ears
-  const earGeo = new THREE.CapsuleGeometry(0.055, 0.24, 4, 8);
+  const earGeo = new THREE.CapsuleGeometry(0.055, 0.24, 10, 16);
   const leftEar = new THREE.Mesh(earGeo, coatMat);
   leftEar.position.set(-0.1, 0.82, 0.22);
   leftEar.rotation.set(-0.18, 0, 0.22);
@@ -842,7 +867,7 @@ function buildBunnyMesh(coatColor: number): {
   rightEar.rotation.set(-0.18, 0, -0.22);
   rightEar.castShadow = true;
 
-  const innerGeo = new THREE.CapsuleGeometry(0.03, 0.16, 4, 6);
+  const innerGeo = new THREE.CapsuleGeometry(0.03, 0.16, 8, 14);
   const leftInner = new THREE.Mesh(innerGeo, innerEarMat);
   leftInner.position.set(0, 0, 0.035);
   leftEar.add(leftInner);
@@ -854,13 +879,13 @@ function buildBunnyMesh(coatColor: number): {
   group.add(leftEar, rightEar);
 
   // Cotton tail
-  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), tailMat);
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 14), tailMat);
   tail.position.set(0, 0.32, -0.37);
   tail.castShadow = true;
   group.add(tail);
 
   // Little paws
-  const pawGeo = new THREE.SphereGeometry(0.08, 8, 8);
+  const pawGeo = new THREE.SphereGeometry(0.08, 14, 12);
   const pawOffsets: Array<[number, number, number]> = [
     [-0.14, 0.08, 0.22],
     [0.14, 0.08, 0.22],
@@ -883,33 +908,53 @@ function buildDeerMesh(hasAntlers: boolean): {
   legs: THREE.Mesh[];
 } {
   const group = new THREE.Group();
-  const furMat = new THREE.MeshStandardMaterial({ color: 0xb67b4b, roughness: 0.85 });
-  const creamMat = new THREE.MeshStandardMaterial({ color: 0xf4e3cc, roughness: 0.85 });
-  const hoofMat = new THREE.MeshStandardMaterial({ color: 0x3b281e, roughness: 0.7 });
-  const antlerMat = new THREE.MeshStandardMaterial({ color: 0xd9c2a3, roughness: 0.75 });
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1e1815, roughness: 0.3 });
+  const furMat = new THREE.MeshStandardMaterial({
+    color: 0xb67b4b,
+    roughness: 0.78,
+    flatShading: false,
+  });
+  const creamMat = new THREE.MeshStandardMaterial({
+    color: 0xf4e3cc,
+    roughness: 0.8,
+    flatShading: false,
+  });
+  const hoofMat = new THREE.MeshStandardMaterial({
+    color: 0x3b281e,
+    roughness: 0.65,
+    flatShading: false,
+  });
+  const antlerMat = new THREE.MeshStandardMaterial({
+    color: 0xd9c2a3,
+    roughness: 0.7,
+    flatShading: false,
+  });
+  const eyeMat = new THREE.MeshStandardMaterial({
+    color: 0x1e1815,
+    roughness: 0.25,
+    flatShading: false,
+  });
 
   // Body
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.88, 6, 12), furMat);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.88, 14, 24), furMat);
   body.rotation.x = Math.PI / 2;
   body.position.set(0, 1.12, 0);
   body.castShadow = true;
   group.add(body);
 
   // Soft cream chest & belly accent
-  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.31, 10, 8), creamMat);
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.31, 20, 16), creamMat);
   chest.position.set(0, 1.05, 0.44);
   group.add(chest);
 
   // White tail
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 8), creamMat);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 16), creamMat);
   tail.position.set(0, 1.24, -0.68);
   tail.rotation.x = -0.6;
   group.add(tail);
 
   // 4 slender legs
   const legs: THREE.Mesh[] = [];
-  const legGeo = new THREE.CylinderGeometry(0.065, 0.05, 0.96, 8);
+  const legGeo = new THREE.CylinderGeometry(0.065, 0.05, 0.96, 16);
   legGeo.translate(0, -0.48, 0);
   const legCoords: Array<[number, number, number]> = [
     [-0.19, 0.96, 0.42],
@@ -921,7 +966,7 @@ function buildDeerMesh(hasAntlers: boolean): {
     const leg = new THREE.Mesh(legGeo, furMat);
     leg.position.set(lx, ly, lz);
     leg.castShadow = true;
-    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.1, 8), hoofMat);
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.1, 16), hoofMat);
     hoof.position.set(0, -0.94, 0);
     leg.add(hoof);
     group.add(leg);
@@ -933,28 +978,28 @@ function buildDeerMesh(hasAntlers: boolean): {
   neckPivot.position.set(0, 1.24, 0.5);
   group.add(neckPivot);
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.65, 10), furMat);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.65, 18), furMat);
   neck.position.set(0, 0.28, 0.08);
   neck.rotation.x = 0.28;
   neck.castShadow = true;
   neckPivot.add(neck);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), furMat);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 22, 16), furMat);
   head.scale.set(0.92, 0.95, 1.25);
   head.position.set(0, 0.62, 0.22);
   head.castShadow = true;
   neckPivot.add(head);
 
-  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), creamMat);
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 14), creamMat);
   snout.scale.set(0.9, 0.8, 1.2);
   snout.position.set(0, 0.56, 0.46);
   neckPivot.add(snout);
 
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), hoofMat);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 12), hoofMat);
   nose.position.set(0, 0.59, 0.59);
   neckPivot.add(nose);
 
-  const eyeGeo = new THREE.SphereGeometry(0.032, 8, 8);
+  const eyeGeo = new THREE.SphereGeometry(0.032, 14, 12);
   const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
   leftEye.position.set(-0.14, 0.67, 0.34);
   const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
@@ -962,7 +1007,7 @@ function buildDeerMesh(hasAntlers: boolean): {
   neckPivot.add(leftEye, rightEye);
 
   // Ears
-  const earGeo = new THREE.ConeGeometry(0.075, 0.26, 6);
+  const earGeo = new THREE.ConeGeometry(0.075, 0.26, 14);
   const leftEar = new THREE.Mesh(earGeo, furMat);
   leftEar.position.set(-0.18, 0.82, 0.15);
   leftEar.rotation.set(-0.2, 0, 0.65);
@@ -972,8 +1017,8 @@ function buildDeerMesh(hasAntlers: boolean): {
   neckPivot.add(leftEar, rightEar);
 
   if (hasAntlers) {
-    const mainBranchGeo = new THREE.CylinderGeometry(0.024, 0.032, 0.48, 6);
-    const tineGeo = new THREE.CylinderGeometry(0.016, 0.022, 0.24, 6);
+    const mainBranchGeo = new THREE.CylinderGeometry(0.024, 0.032, 0.48, 12);
+    const tineGeo = new THREE.CylinderGeometry(0.016, 0.022, 0.24, 12);
 
     for (const side of [-1, 1]) {
       const main = new THREE.Mesh(mainBranchGeo, antlerMat);
@@ -1251,11 +1296,13 @@ export function createWildlifeAndCollectibles(
     return birdPos.clone();
   }
 
-  // --- Floating particles (sparkles, pink hearts, and drifting feather puffs) ---
+  // --- Floating particles (sparkles, pink hearts, drifting feather puffs, & water splash rings) ---
   const particles: FloatingParticle[] = [];
   const sparkleGeo = new THREE.OctahedronGeometry(0.11, 0);
   const heartGeo = createHeartGeometry();
   const featherParticleGeo = new THREE.PlaneGeometry(0.16, 0.08);
+  const splashRingGeo = new THREE.RingGeometry(0.18, 0.34, 24);
+  splashRingGeo.rotateX(-Math.PI / 2);
 
   function spawnSparkleBurst(origin: THREE.Vector3, colorHex: number, count: number): void {
     for (let i = 0; i < count; i++) {
@@ -1341,6 +1388,36 @@ export function createWildlifeAndCollectibles(
       kind: 'feather',
       swayPhase: rand() * Math.PI * 2,
     });
+  }
+
+  function spawnWaterSplash(origin: THREE.Vector3): void {
+    const surfacePos = new THREE.Vector3(origin.x, terrain.waterLevel + 0.06, origin.z);
+    spawnSparkleBurst(surfacePos, 0x4de6ff, 10);
+    spawnSparkleBurst(surfacePos, 0xf4fcff, 8);
+
+    const ringColors = [0xffffff, 0x62ecff];
+    for (let r = 0; r < ringColors.length; r++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: ringColors[r],
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(splashRingGeo, mat);
+      mesh.position.set(origin.x, terrain.waterLevel + 0.05 + r * 0.015, origin.z);
+      mesh.scale.setScalar(0.55 + r * 0.25);
+      root.add(mesh);
+      particles.push({
+        mesh,
+        mat,
+        velocity: new THREE.Vector3(0, 0, 0),
+        age: 0,
+        lifetime: 0.65 + r * 0.2,
+        kind: 'splash_ring',
+        swayPhase: 0,
+      });
+    }
   }
 
   // --- 1. Twenty Distinct Stylized 3D Birdies (4 per biome across all 5 biomes) ---
@@ -1586,16 +1663,32 @@ export function createWildlifeAndCollectibles(
       isHopping: false,
       excitedHopsRemaining: 0,
       waveCooldown: 0,
+      boingTimer: 0,
+      boingOriginY: pos.y,
     });
   }
 
-  // --- 4. Two Gentle Woodland Deer (forest / meadow) ---
+  // --- 4. Six Graceful Woodland Deer (meadow, forest & hilltop) ---
   const deerList: DeerEntity[] = [];
   const deerPositions: THREE.Vector3[] = [];
-  for (let i = 0; i < 2; i++) {
-    const pos = findPositionInBiomes(['forest', 'meadow'], deerPositions, 16, 0.9, 10);
+  const deerPreferredBiomes: BiomeId[][] = [
+    ['meadow'],
+    ['meadow', 'forest'],
+    ['forest'],
+    ['forest', 'hilltop'],
+    ['hilltop'],
+    ['meadow', 'forest', 'hilltop'],
+  ];
+  for (let i = 0; i < 6; i++) {
+    const pos = findPositionInBiomes(
+      deerPreferredBiomes[i % deerPreferredBiomes.length],
+      deerPositions,
+      11,
+      0.8,
+      8.5
+    );
     deerPositions.push(pos);
-    const { group, neckPivot, legs } = buildDeerMesh(i === 0);
+    const { group, neckPivot, legs } = buildDeerMesh(i % 2 === 0);
     group.position.copy(pos);
     root.add(group);
     deerList.push({
@@ -1610,6 +1703,8 @@ export function createWildlifeAndCollectibles(
       walkPhase: rand() * Math.PI * 2,
       waveCooldown: 0,
       nodTimer: 0,
+      boingTimer: 0,
+      boingOriginY: pos.y,
     });
   }
 
@@ -1702,15 +1797,19 @@ export function createWildlifeAndCollectibles(
     pos: THREE.Vector3;
     vel: THREE.Vector3;
     age: number;
+    bounces: number;
   }
   const corkProjectiles: CorkProjectile[] = [];
-  const corkGeo = new THREE.SphereGeometry(0.14, 10, 8);
+  const corkGeo = new THREE.SphereGeometry(0.14, 12, 10);
   const corkMat = new THREE.MeshStandardMaterial({
     color: 0xff5a5a,
     emissive: 0xff8844,
     emissiveIntensity: 0.35,
     roughness: 0.4,
   });
+
+  const DEER_BOING_DURATION = 0.95;
+  const BUNNY_BOING_DURATION = 0.85;
 
   return {
     fireShot(origin: THREE.Vector3, direction: THREE.Vector3): void {
@@ -1720,7 +1819,7 @@ export function createWildlifeAndCollectibles(
       vel.y += 1.8;
       mesh.position.copy(pos);
       root.add(mesh);
-      corkProjectiles.push({ mesh, pos, vel, age: 0 });
+      corkProjectiles.push({ mesh, pos, vel, age: 0, bounces: 0 });
     },
 
     update(
@@ -1731,6 +1830,8 @@ export function createWildlifeAndCollectibles(
       isWaving: boolean
     ) {
       const safeDt = Math.min(Math.max(dt, 0.0001), 0.05);
+      let justScored = false;
+      const prevStarsCollected = starsCollected;
 
       if (chaseVoiceCooldown > 0) chaseVoiceCooldown = Math.max(0, chaseVoiceCooldown - safeDt);
       if (birdieVoiceCooldown > 0) birdieVoiceCooldown = Math.max(0, birdieVoiceCooldown - safeDt);
@@ -2191,7 +2292,23 @@ export function createWildlifeAndCollectibles(
           toastQueue.push('🐰 Bunny loved your wave!');
         }
 
-        if (b.excitedHopsRemaining > 0) {
+        if (b.boingTimer > 0) {
+          b.boingTimer = Math.max(0, b.boingTimer - safeDt);
+          const progress = 1 - b.boingTimer / BUNNY_BOING_DURATION;
+          const jumpArc = Math.sin(progress * Math.PI) * 2.1;
+          b.group.position.set(b.pos.x, b.boingOriginY + jumpArc, b.pos.z);
+          b.group.rotation.y = b.facingYaw + progress * Math.PI * 2;
+          const earFlap = Math.sin(progress * Math.PI * 5) * 0.65;
+          b.leftEar.rotation.z = 0.22 + earFlap;
+          b.rightEar.rotation.z = -0.22 - earFlap;
+          if (b.boingTimer <= 0) {
+            const groundY = terrain.getHeightAt(b.pos.x, b.pos.z);
+            b.pos.y = groundY;
+            b.group.position.set(b.pos.x, groundY, b.pos.z);
+            b.group.rotation.y = b.facingYaw;
+            b.hopProgress = 0;
+          }
+        } else if (b.excitedHopsRemaining > 0) {
           b.hopProgress += safeDt * 3.4;
           const jumpArc = Math.sin(Math.min(1, b.hopProgress) * Math.PI) * 0.85;
           const groundY = terrain.getHeightAt(b.pos.x, b.pos.z);
@@ -2243,14 +2360,14 @@ export function createWildlifeAndCollectibles(
         }
       }
 
-      // 4. Update 2 Gentle Woodland Deer
+      // 4. Update 6 Graceful Woodland Deer
       for (let i = 0; i < deerList.length; i++) {
         const d = deerList[i];
         if (d.waveCooldown > 0) d.waveCooldown = Math.max(0, d.waveCooldown - safeDt);
         if (d.nodTimer > 0) d.nodTimer = Math.max(0, d.nodTimer - safeDt);
 
         const distToPlayer = d.pos.distanceTo(playerPos);
-        if (isWaving && distToPlayer < 7.0 && d.waveCooldown <= 0) {
+        if (isWaving && distToPlayer < 7.0 && d.waveCooldown <= 0 && d.boingTimer <= 0) {
           d.waveCooldown = 5.5;
           d.nodTimer = 1.5;
           d.pauseTimer = 2.0;
@@ -2266,7 +2383,27 @@ export function createWildlifeAndCollectibles(
           toastQueue.push('🦌 Woodland Deer bowed to you!');
         }
 
-        if (d.pauseTimer > 0) {
+        if (d.boingTimer > 0) {
+          d.boingTimer = Math.max(0, d.boingTimer - safeDt);
+          const progress = 1 - d.boingTimer / DEER_BOING_DURATION;
+          const jumpHeight = Math.sin(progress * Math.PI) * 2.4;
+          d.group.position.set(d.pos.x, d.boingOriginY + jumpHeight, d.pos.z);
+          d.group.rotation.y = d.facingYaw + progress * Math.PI * 2;
+
+          const kick = Math.sin(progress * Math.PI * 6) * 0.95;
+          d.legs[0].rotation.x = kick;
+          d.legs[1].rotation.x = -kick;
+          d.legs[2].rotation.x = -kick;
+          d.legs[3].rotation.x = kick;
+          d.neckPivot.rotation.x = -0.35 * Math.sin(progress * Math.PI);
+
+          if (d.boingTimer <= 0) {
+            d.pos.y = terrain.getHeightAt(d.pos.x, d.pos.z);
+            d.group.position.copy(d.pos);
+            d.group.rotation.y = d.facingYaw;
+            d.pauseTimer = Math.max(d.pauseTimer, 0.8);
+          }
+        } else if (d.pauseTimer > 0) {
           d.pauseTimer -= safeDt;
           if (d.nodTimer > 0) {
             d.neckPivot.rotation.x = Math.sin((1.5 - d.nodTimer) * Math.PI * 1.4) * 0.45;
@@ -2348,7 +2485,8 @@ export function createWildlifeAndCollectibles(
         sg.rightWing.rotation.z = flap;
       }
 
-      // 6b. Update Flying Cork Pop-Gun Projectiles & Birdie/Seagull Hits
+      // 6b. Update Flying Cork Pop-Gun Projectiles — Shoot ANYTHING in the World!
+      const worldColliders = terrain.getColliders();
       for (let i = corkProjectiles.length - 1; i >= 0; i--) {
         const proj = corkProjectiles[i];
         proj.age += safeDt;
@@ -2357,40 +2495,182 @@ export function createWildlifeAndCollectibles(
         proj.mesh.position.copy(proj.pos);
 
         let hit = false;
-        const groundY = terrain.getHeightAt(proj.pos.x, proj.pos.z);
-        if (proj.age > 2.2 || proj.pos.y <= groundY) {
-          spawnSparkleBurst(proj.pos, 0xffd580, 4);
-          hit = true;
-        } else {
-          // Check hits against all 20 island birdies
-          for (let j = 0; j < birdies.length; j++) {
-            const b = birdies[j];
-            if (proj.pos.distanceTo(b.pos) < 1.65) {
-              spawnSparkleBurst(b.pos, b.species.sparkleColor, 14);
-              if (!b.spotted) {
-                befriendBirdie(b, playerPos);
-              } else {
-                sound.playAnimalChirp();
-                roseVoice?.speak('giggle');
-                toastQueue.push(`🎯 Pop! ${b.species.name} did a funny feather poof!`);
-              }
+
+        // 1) Check hits against all 20 island birdies
+        for (let j = 0; j < birdies.length; j++) {
+          const b = birdies[j];
+          if (proj.pos.distanceTo(b.pos) < 1.65) {
+            spawnSparkleBurst(b.pos, b.species.sparkleColor, 14);
+            if (!b.spotted) {
+              befriendBirdie(b, playerPos);
+            } else {
+              sound.playAnimalChirp();
+              roseVoice?.speak('giggle');
+              toastQueue.push(`🎯 Pop! ${b.species.name} did a funny feather poof!`);
+            }
+            justScored = true;
+            hit = true;
+            break;
+          }
+        }
+
+        // 2) Check hits against soaring seagulls
+        if (!hit) {
+          for (let j = 0; j < seagulls.length; j++) {
+            const sg = seagulls[j];
+            if (proj.pos.distanceTo(sg.group.position) < 2.2) {
+              spawnSparkleBurst(sg.group.position, 0xffffff, 14);
+              sound.playAnimalChirp();
+              roseVoice?.speak('birdie');
+              toastQueue.push('🎯 Bonk! Seagull dropped a cloud of feathers! 🪶');
+              justScored = true;
               hit = true;
               break;
             }
           }
-          // Check hits against soaring seagulls too!
-          if (!hit) {
-            for (let j = 0; j < seagulls.length; j++) {
-              const sg = seagulls[j];
-              if (proj.pos.distanceTo(sg.group.position) < 2.2) {
-                spawnSparkleBurst(sg.group.position, 0xffffff, 14);
-                sound.playAnimalChirp();
-                roseVoice?.speak('birdie');
-                toastQueue.push('🎯 Bonk! Seagull dropped a cloud of feathers! 🪶');
-                hit = true;
+        }
+
+        // 3) Check hits against Woodland Deer (hilarious comical super-leap!)
+        if (!hit) {
+          for (let j = 0; j < deerList.length; j++) {
+            const d = deerList[j];
+            const deerCenterY = d.group.position.y + 1.0;
+            const distToDeer = Math.hypot(
+              proj.pos.x - d.pos.x,
+              proj.pos.y - deerCenterY,
+              proj.pos.z - d.pos.z
+            );
+            if (distToDeer < 1.9) {
+              d.boingOriginY = terrain.getHeightAt(d.pos.x, d.pos.z);
+              d.boingTimer = DEER_BOING_DURATION;
+              d.pauseTimer = 1.4;
+              d.facingYaw = Math.atan2(playerPos.x - d.pos.x, playerPos.z - d.pos.z);
+
+              const burstPos = new THREE.Vector3(d.pos.x, deerCenterY, d.pos.z);
+              spawnSparkleBurst(burstPos, 0xffe066, 14);
+              spawnHeartParticles(burstPos, 6);
+              sound.playAnimalChirp();
+              roseVoice?.speak('giggle');
+              toastQueue.push('🦌 Boing! Deer did a silly super-leap!');
+              justScored = true;
+              hit = true;
+              break;
+            }
+          }
+        }
+
+        // 4) Check hits against Bunnies (springy sky-high super-boing!)
+        if (!hit) {
+          for (let j = 0; j < bunnies.length; j++) {
+            const b = bunnies[j];
+            const bunnyCenterY = b.group.position.y + 0.45;
+            const distToBunny = Math.hypot(
+              proj.pos.x - b.group.position.x,
+              proj.pos.y - bunnyCenterY,
+              proj.pos.z - b.group.position.z
+            );
+            if (distToBunny < 1.35) {
+              b.boingOriginY = terrain.getHeightAt(b.pos.x, b.pos.z);
+              b.boingTimer = BUNNY_BOING_DURATION;
+              b.excitedHopsRemaining = 2;
+              b.isHopping = false;
+              b.facingYaw = Math.atan2(playerPos.x - b.pos.x, playerPos.z - b.pos.z);
+
+              const burstPos = new THREE.Vector3(
+                b.group.position.x,
+                bunnyCenterY,
+                b.group.position.z
+              );
+              spawnHeartParticles(burstPos, 5);
+              spawnSparkleBurst(burstPos, 0xffb3d9, 10);
+              spawnSparkleBurst(burstPos, 0xffe066, 6);
+              sound.playAnimalChirp();
+              roseVoice?.speak('giggle');
+              toastQueue.push('🐰 Boing! Bunny bounced sky-high!');
+              justScored = true;
+              hit = true;
+              break;
+            }
+          }
+        }
+
+        // 5) Check hits against Trees, Rocks, Crystals, Cottages, Lighthouse
+        if (!hit) {
+          for (let j = 0; j < worldColliders.length; j++) {
+            const c = worldColliders[j];
+            const dx = proj.pos.x - c.x;
+            const dz = proj.pos.z - c.z;
+            const horizDist = Math.hypot(dx, dz);
+            const hitRadius = c.radius + 0.35;
+            if (horizDist < hitRadius) {
+              const baseY = terrain.getHeightAt(c.x, c.z);
+              const topY = baseY + (c.height ?? Math.max(4.5, c.radius * 3.2));
+              if (proj.pos.y >= baseY - 0.5 && proj.pos.y <= topY) {
+                const propBiome = terrain.getBiomeAt(c.x, c.z);
+                const [primaryHex, secondaryHex] =
+                  propBiome === 'crystal_grove'
+                    ? [0xd7a8ff, 0x7ef2ff]
+                    : propBiome === 'forest'
+                      ? [0x6ee07e, 0xffe066]
+                      : propBiome === 'beach'
+                        ? [0xffe29a, 0x6ce5ff]
+                        : propBiome === 'hilltop'
+                          ? [0xffe885, 0xff9ad5]
+                          : [0xff9ec4, 0x8be878];
+                spawnSparkleBurst(proj.pos, primaryHex, 9);
+                spawnSparkleBurst(proj.pos, secondaryHex, 5);
+                sound.playPop();
+
+                if (proj.bounces < 1) {
+                  const invDist = horizDist > 0.001 ? 1 / horizDist : 1;
+                  const nx = horizDist > 0.001 ? dx * invDist : 1;
+                  const nz = horizDist > 0.001 ? dz * invDist : 0;
+                  proj.pos.x = c.x + nx * (hitRadius + 0.12);
+                  proj.pos.z = c.z + nz * (hitRadius + 0.12);
+                  const dot = proj.vel.x * nx + proj.vel.z * nz;
+                  if (dot < 0) {
+                    proj.vel.x = (proj.vel.x - 2 * dot * nx) * 0.62;
+                    proj.vel.z = (proj.vel.z - 2 * dot * nz) * 0.62;
+                  } else {
+                    proj.vel.x = nx * 8;
+                    proj.vel.z = nz * 8;
+                  }
+                  proj.vel.y = Math.max(proj.vel.y * 0.45, 4.4);
+                  proj.bounces++;
+                  proj.mesh.position.copy(proj.pos);
+                } else {
+                  hit = true;
+                }
                 break;
               }
             }
+          }
+        }
+
+        // 6) Check hits against Ocean Water, Ground / Hills, or lifetime timeout
+        if (!hit) {
+          const groundY = terrain.getHeightAt(proj.pos.x, proj.pos.z);
+          if (proj.pos.y <= terrain.waterLevel && groundY <= terrain.waterLevel + 0.05) {
+            spawnWaterSplash(proj.pos);
+            sound.playFootstep('water');
+            hit = true;
+          } else if (proj.pos.y <= groundY) {
+            const impactPos = new THREE.Vector3(proj.pos.x, groundY + 0.08, proj.pos.z);
+            const impactBiome = terrain.getBiomeAt(proj.pos.x, proj.pos.z);
+            const [dustColor, accentColor] =
+              impactBiome === 'beach'
+                ? [0xf7dfa0, 0xffffff]
+                : impactBiome === 'crystal_grove'
+                  ? [0xd7b3ff, 0x9be7ff]
+                  : impactBiome === 'hilltop'
+                    ? [0xffe885, 0x98e070]
+                    : [0x8ee070, 0xffe48f];
+            spawnSparkleBurst(impactPos, dustColor, 6);
+            spawnSparkleBurst(impactPos, accentColor, 4);
+            hit = true;
+          } else if (proj.age > 2.2) {
+            spawnSparkleBurst(proj.pos, 0xffd580, 4);
+            hit = true;
           }
         }
 
@@ -2400,7 +2680,7 @@ export function createWildlifeAndCollectibles(
         }
       }
 
-      // 7. Update Floating Particles (Sparkles, Pink Hearts, & Drifting Feather Puffs)
+      // 7. Update Floating Particles (Sparkles, Pink Hearts, Drifting Feathers, & Splash Rings)
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.age += safeDt;
@@ -2418,6 +2698,11 @@ export function createWildlifeAndCollectibles(
         } else if (p.kind === 'heart') {
           p.mesh.position.addScaledVector(p.velocity, safeDt);
           p.mesh.rotation.y += 1.8 * safeDt;
+        } else if (p.kind === 'splash_ring') {
+          const progress = p.age / p.lifetime;
+          p.mesh.scale.setScalar(0.6 + progress * 3.8);
+          p.mat.opacity = (1 - progress) * 0.85;
+          continue;
         } else {
           // Gentle swaying descent for floating feather sparkles
           const sway = Math.sin(p.age * 7.5 + p.swayPhase) * 0.9;
@@ -2439,6 +2724,10 @@ export function createWildlifeAndCollectibles(
         p.mesh.scale.setScalar(Math.max(0.01, scale));
       }
 
+      if (starsCollected > prevStarsCollected) {
+        justScored = true;
+      }
+
       const newToast = toastQueue.length > 0 ? (toastQueue.shift() ?? null) : null;
 
       return {
@@ -2452,6 +2741,7 @@ export function createWildlifeAndCollectibles(
           friendlyPets,
         },
         newToast,
+        justScored,
       };
     },
   };

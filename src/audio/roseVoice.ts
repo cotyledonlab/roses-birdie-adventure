@@ -95,9 +95,11 @@ export function createRoseVoice(): RoseVoiceSystem {
 
   // Real extracted clips state
   const decodedClips = new Map<RoseVoiceCue, AudioBuffer[]>();
+  const rawClipBuffers = new Map<RoseVoiceCue, ArrayBuffer[]>();
   const lastClipIndex = new Map<RoseVoiceCue, number>();
   let totalDecodedClips = 0;
-  let clipsLoadStarted = false;
+  let clipsPrefetchStarted = false;
+  let clipsDecodeStarted = false;
 
   // Cooldown tracking
   let lastGlobalSpeakMs = 0;
@@ -139,11 +141,11 @@ export function createRoseVoice(): RoseVoiceSystem {
     }
   }
 
-  async function loadClipsManifest(): Promise<void> {
-    if (clipsLoadStarted) {
+  async function prefetchClipsManifest(): Promise<void> {
+    if (clipsPrefetchStarted) {
       return;
     }
-    clipsLoadStarted = true;
+    clipsPrefetchStarted = true;
 
     try {
       const response = await fetch('./audio/rose/clips.json', { cache: 'no-cache' });
@@ -157,7 +159,7 @@ export function createRoseVoice(): RoseVoiceSystem {
       }
 
       const manifest = raw as Record<string, unknown>;
-      const loadTasks: Promise<void>[] = [];
+      const fetchTasks: Promise<void>[] = [];
 
       for (const [key, value] of Object.entries(manifest)) {
         if (!isRoseVoiceCue(key) || !Array.isArray(value)) {
@@ -169,39 +171,77 @@ export function createRoseVoice(): RoseVoiceSystem {
             continue;
           }
           const url = resolveClipUrl(item.trim());
-          loadTasks.push(loadSingleClip(cue, url));
+          fetchTasks.push(fetchRawClip(cue, url));
         }
       }
 
-      await Promise.allSettled(loadTasks);
+      await Promise.allSettled(fetchTasks);
+      if (ctx) {
+        void decodePrefetchedClips();
+      }
     } catch {
       // Fail silently — formant toddler babble synth fallback handles all cues seamlessly
     }
   }
 
-  async function loadSingleClip(cue: RoseVoiceCue, url: string): Promise<void> {
+  async function fetchRawClip(cue: RoseVoiceCue, url: string): Promise<void> {
     try {
       const res = await fetch(url);
       if (!res.ok) {
         return;
       }
       const arrayBuf = await res.arrayBuffer();
-      const audio = ensureContext();
-      if (!audio) {
-        return;
-      }
-      const decoded = await audio.decodeAudioData(arrayBuf.slice(0));
-      const existing = decodedClips.get(cue);
+      const existing = rawClipBuffers.get(cue);
       if (existing) {
-        existing.push(decoded);
+        existing.push(arrayBuf);
       } else {
-        decodedClips.set(cue, [decoded]);
+        rawClipBuffers.set(cue, [arrayBuf]);
       }
-      totalDecodedClips += 1;
     } catch {
-      // Ignore individual missing or undecodable clip files
+      // Ignore missing clip files
     }
   }
+
+  async function decodePrefetchedClips(): Promise<void> {
+    if (clipsDecodeStarted || rawClipBuffers.size === 0) {
+      return;
+    }
+    const audio = ensureContext();
+    if (!audio) {
+      return;
+    }
+    clipsDecodeStarted = true;
+
+    const decodeTasks: Promise<void>[] = [];
+    for (const [cue, buffers] of rawClipBuffers.entries()) {
+      for (const buf of buffers) {
+        decodeTasks.push(
+          audio
+            .decodeAudioData(buf.slice(0))
+            .then((decoded) => {
+              const existing = decodedClips.get(cue);
+              if (existing) {
+                existing.push(decoded);
+              } else {
+                decodedClips.set(cue, [decoded]);
+              }
+              totalDecodedClips += 1;
+            })
+            .catch(() => {
+              // Ignore individual undecodable clip
+            }),
+        );
+      }
+    }
+    await Promise.allSettled(decodeTasks);
+  }
+
+  function loadClipsManifest(): void {
+    void prefetchClipsManifest().then(() => decodePrefetchedClips());
+  }
+
+  // Kick off raw .m4a prefetch immediately so Rose's sayings are ready on first tap!
+  void prefetchClipsManifest();
 
   function pickRealClip(cue: RoseVoiceCue): { chosenCue: RoseVoiceCue; buffer: AudioBuffer } | null {
     if (totalDecodedClips === 0) {

@@ -1,9 +1,11 @@
 import './ui/styles.css';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { StatusBar } from '@capacitor/status-bar';
 import { createDaughterCharacter } from './character/daughterCharacter';
+import { createNiamhSidekick } from './character/niamhSidekick';
 import { createTerrain } from './world/terrain';
 import { createSkyAndLighting } from './world/skyAndLighting';
 import { populateWorld } from './world/biomes';
@@ -56,6 +58,14 @@ function bootstrap(): void {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
+
+  // Subtle Pixar/Nintendo-grade IBL sheen across PBR surfaces (water, crystals, hair, outfits)
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envTex;
+  scene.environmentIntensity = 0.42;
+  pmremGenerator.dispose();
+
   const camera = new THREE.PerspectiveCamera(
     56,
     window.innerWidth / Math.max(window.innerHeight, 1),
@@ -72,6 +82,9 @@ function bootstrap(): void {
 
   const character = createDaughterCharacter();
   scene.add(character.root);
+
+  // Niamh ("Nih" / Mama) — 6ft strawberry-blonde Irish-Scandinavian sidekick!
+  const niamh = createNiamhSidekick(scene, terrain);
 
   const player = createPlayerController(character, terrain, camera, sound);
   const wildlife = createWildlifeAndCollectibles(scene, terrain, sound, world.landmarks, roseVoice);
@@ -272,6 +285,15 @@ function bootstrap(): void {
       timeOfDay,
       playerState.position,
       playerState.isWaving,
+    );
+
+    niamh.update(
+      dt,
+      elapsed,
+      playerState.position,
+      character.root.rotation.y,
+      playerState.isWaving,
+      wildlifeResult.justScored,
     );
 
     if (

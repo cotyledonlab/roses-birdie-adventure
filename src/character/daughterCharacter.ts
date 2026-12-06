@@ -1501,6 +1501,7 @@ export function createDaughterCharacter(): CharacterControllerHandle {
   let currentState: AnimationState = 'idle';
   let speedRatio = 1.0;
   let walkRunPhase = 0;
+  let swimPhase = 0;
 
   let gliderTargetVisible = false;
   let gliderScale = 0.0;
@@ -1514,6 +1515,7 @@ export function createDaughterCharacter(): CharacterControllerHandle {
   let prevBodyY = BASE_HIP_Y;
   let hairBounce = 0;
   let popRecoil = 0;
+  let popGunScale = 1.0;
 
   // Custom GLB runtime state
   let usingCustomGLB = false;
@@ -1533,7 +1535,7 @@ export function createDaughterCharacter(): CharacterControllerHandle {
 
     const nextAction =
       customActions[currentState] ??
-      (currentState === 'run' ? customActions.walk : undefined) ??
+      (currentState === 'run' || currentState === 'swim' ? customActions.walk : undefined) ??
       (currentState === 'fall' || currentState === 'glide' ? customActions.jump : undefined) ??
       customActions.idle ??
       Object.values(customActions)[0] ??
@@ -1579,6 +1581,8 @@ export function createDaughterCharacter(): CharacterControllerHandle {
       walkRunPhase += dt * 9.4 * THREE.MathUtils.clamp(speedRatio, 0.45, 1.5);
     } else if (currentState === 'run') {
       walkRunPhase += dt * 14.5 * THREE.MathUtils.clamp(speedRatio, 0.65, 1.7);
+    } else if (currentState === 'swim') {
+      swimPhase += dt * (4.2 + THREE.MathUtils.clamp(speedRatio, 0, 1.2) * 5.8);
     }
 
     // Periodic natural blinking
@@ -1811,6 +1815,46 @@ export function createDaughterCharacter(): CharacterControllerHandle {
         blendRate = 14;
         break;
       }
+
+      case 'swim': {
+        // Cute 2.5-year-old toddler doggy-paddle & alternating flutter kick!
+        const amp = 0.55 + THREE.MathUtils.clamp(speedRatio, 0, 1.2) * 0.45;
+        const pL = Math.sin(swimPhase);
+        const pR = Math.sin(swimPhase + Math.PI);
+        const cL = Math.cos(swimPhase);
+        const cR = Math.cos(swimPhase + Math.PI);
+        const kickL = Math.sin(swimPhase * 1.65);
+        const kickR = -kickL;
+
+        targetBodyY = BASE_HIP_Y + 0.04 + Math.sin(swimPhase * 2) * 0.015;
+        targetBodyRotZ = pL * 0.07 * amp;
+        targetTorsoRotX = 1.02;
+        targetTorsoRotY = pL * 0.14 * amp;
+
+        // Head lifted cheerfully above the water looking ahead
+        targetHeadRotX = -0.82 + Math.sin(swimPhase * 2) * 0.035;
+        targetHeadRotY = -pL * 0.08 * amp;
+        targetHeadRotZ = -pL * 0.05 * amp;
+        browLift = 0.005;
+
+        // Happy doggy-paddle arms reaching & scooping out in front
+        targetLeftArmX = -1.78 + pL * 0.42 * amp;
+        targetRightArmX = -1.78 + pR * 0.42 * amp;
+        targetLeftArmZ = 0.34 + Math.max(0, cL) * 0.16 * amp;
+        targetRightArmZ = -0.34 - Math.max(0, cR) * 0.16 * amp;
+        targetLeftForearmX = -0.58 - Math.max(0, -cL) * 0.45 * amp;
+        targetRightForearmX = -0.58 - Math.max(0, -cR) * 0.45 * amp;
+
+        // Alternating flutter kick legs trailing behind
+        targetLeftLegX = 1.08 + kickL * 0.28 * amp;
+        targetRightLegX = 1.08 + kickR * 0.28 * amp;
+        targetLeftLegZ = 0.08;
+        targetRightLegZ = -0.08;
+        targetLeftShinX = 0.28 + Math.max(0, -kickL) * 0.36 * amp;
+        targetRightShinX = 0.28 + Math.max(0, -kickR) * 0.36 * amp;
+        blendRate = 11;
+        break;
+      }
     }
 
     if (popRecoil > 0) {
@@ -1823,6 +1867,12 @@ export function createDaughterCharacter(): CharacterControllerHandle {
     } else {
       corkTip.scale.setScalar(1);
     }
+
+    // Smoothly tuck/hide the pop-gun while swimming so both hands doggy-paddle cleanly
+    const targetPopGunScale = currentState === 'swim' && popRecoil <= 0 ? 0.001 : 1.0;
+    popGunScale = damp(popGunScale, targetPopGunScale, 12, dt);
+    popGunGroup.scale.setScalar(popGunScale);
+    popGunGroup.visible = popGunScale > 0.02;
 
     // Smoothly damp all hierarchical joints
     bodyPivot.position.y = damp(bodyPivot.position.y, targetBodyY, blendRate, dt);

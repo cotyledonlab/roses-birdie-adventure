@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export type BiomeId = 'meadow' | 'forest' | 'beach' | 'crystal_grove' | 'hilltop' | 'water';
 
-export type AnimationState = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'glide' | 'wave';
+export type AnimationState = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'glide' | 'wave' | 'swim';
 
 export interface TerrainCollider {
   x: number;

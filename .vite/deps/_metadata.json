@@ -1,0 +1,52 @@
+{
+  "hash": "5b218209",
+  "configHash": "f34a9f6e",
+  "lockfileHash": "39397208",
+  "browserHash": "c281c6b1",
+  "optimized": {
+    "three": {
+      "src": "../../node_modules/three/build/three.module.js",
+      "file": "three.js",
+      "fileHash": "00b6eeab",
+      "needsInterop": false
+    },
+    "@capacitor/core": {
+      "src": "../../node_modules/@capacitor/core/dist/index.js",
+      "file": "@capacitor_core.js",
+      "fileHash": "072c6bbc",
+      "needsInterop": false
+    },
+    "@capacitor/haptics": {
+      "src": "../../node_modules/@capacitor/haptics/dist/esm/index.js",
+      "file": "@capacitor_haptics.js",
+      "fileHash": "1cb87337",
+      "needsInterop": false
+    },
+    "@capacitor/status-bar": {
+      "src": "../../node_modules/@capacitor/status-bar/dist/esm/index.js",
+      "file": "@capacitor_status-bar.js",
+      "fileHash": "87ef2f43",
+      "needsInterop": false
+    },
+    "three/examples/jsm/loaders/GLTFLoader.js": {
+      "src": "../../node_modules/three/examples/jsm/loaders/GLTFLoader.js",
+      "file": "three_examples_jsm_loaders_GLTFLoader__js.js",
+      "fileHash": "85b2e5c7",
+      "needsInterop": false
+    }
+  },
+  "chunks": {
+    "chunk-MYETRLG2": {
+      "file": "chunk-MYETRLG2.js"
+    },
+    "web-6WZCKKKR": {
+      "file": "web-6WZCKKKR.js"
+    },
+    "chunk-SKQKNR3R": {
+      "file": "chunk-SKQKNR3R.js"
+    },
+    "chunk-276NRVVW": {
+      "file": "chunk-276NRVVW.js"
+    }
+  }
+}

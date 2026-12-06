@@ -18,6 +18,7 @@ export interface PlayerControllerResult {
     isGrounded: boolean;
     isGliding: boolean;
     isWaving: boolean;
+    isSwimming: boolean;
     currentBiome: BiomeId;
   };
   getPosition(): THREE.Vector3;
@@ -28,6 +29,9 @@ export interface PlayerControllerResult {
 const WALK_SPEED = 5.5;
 const RUN_SPEED = 9.0;
 const GLIDE_SPEED = 7.2;
+const SWIM_SPEED = 4.6;
+const SWIM_SPRINT_SPEED = 6.4;
+const SWIM_JUMP_VELOCITY = 7.4;
 const GRAVITY = 22.0;
 const JUMP_VELOCITY = 9.2;
 const DOUBLE_JUMP_VELOCITY = 8.4;
@@ -73,11 +77,15 @@ export function createPlayerController(
 
   let isGrounded = true;
   let isGliding = false;
+  let isSwimming = false;
   let jumpsUsed = 0;
   let coyoteTimer = 0;
   let jumpBufferTimer = 0;
   let waveTimer = 0;
   let footstepTimer = 0;
+  let swimBobPhase = 0;
+  let swimSplashTimer = 0;
+  let swimReenterCooldown = 0;
 
   const currentCamPos = new THREE.Vector3(
     position.x + Math.sin(cameraYaw) * Math.cos(cameraPitch) * cameraDistance,
@@ -102,40 +110,15 @@ export function createPlayerController(
     sound.playWave();
   }
 
-  function resolveWorldBoundsAndWater(dt: number): void {
-    const shallowLimit = terrain.waterLevel - 0.55;
-    const deepWaterLimit = terrain.waterLevel - 0.65;
-
-    const groundHere = terrain.getHeightAt(position.x, position.z);
+  function resolveWorldBounds(dt: number): void {
     const distFromCenter = Math.hypot(position.x, position.z);
-    const maxRadius = terrain.islandRadius * 0.94;
+    const maxRadius = terrain.islandRadius * 1.38;
 
-    if (groundHere < deepWaterLimit || distFromCenter > maxRadius) {
-      // Sample terrain gradient to gently guide player toward shallower ground/center
-      const eps = 1.2;
-      const hxPos = terrain.getHeightAt(position.x + eps, position.z);
-      const hxNeg = terrain.getHeightAt(position.x - eps, position.z);
-      const hzPos = terrain.getHeightAt(position.x, position.z + eps);
-      const hzNeg = terrain.getHeightAt(position.x, position.z - eps);
-
-      let pushX = hxPos - hxNeg;
-      let pushZ = hzPos - hzNeg;
-      const gradLen = Math.hypot(pushX, pushZ);
-
-      if (gradLen > 0.01) {
-        pushX /= gradLen;
-        pushZ /= gradLen;
-      } else if (distFromCenter > 0.001) {
-        pushX = -position.x / distFromCenter;
-        pushZ = -position.z / distFromCenter;
-      } else {
-        pushX = 0;
-        pushZ = -1;
-      }
-
-      const depthPastLimit = Math.max(0, deepWaterLimit - groundHere);
-      const radiusPastLimit = Math.max(0, distFromCenter - maxRadius);
-      const pushStrength = (5.5 + depthPastLimit * 14 + radiusPastLimit * 6) * dt;
+    if (distFromCenter > maxRadius) {
+      const pushX = -position.x / distFromCenter;
+      const pushZ = -position.z / distFromCenter;
+      const radiusPastLimit = distFromCenter - maxRadius;
+      const pushStrength = (4.5 + radiusPastLimit * 8.0) * dt;
 
       position.x += pushX * pushStrength;
       position.z += pushZ * pushStrength;
@@ -146,13 +129,6 @@ export function createPlayerController(
         velocity.x -= pushX * outwardDot;
         velocity.z -= pushZ * outwardDot;
       }
-    }
-
-    // Never allow sinking below shallow wading floor
-    if (position.y < shallowLimit) {
-      position.y = shallowLimit;
-      if (velocity.y < 0) velocity.y = 0;
-      isGrounded = true;
     }
   }
 
@@ -236,14 +212,24 @@ export function createPlayerController(
           character.setGliderVisible(false);
         }
 
+        if (isSwimming) {
+          swimBobPhase += safeDt * 2.4;
+          const targetSwimY = terrain.waterLevel - 0.34 + Math.sin(swimBobPhase) * 0.05;
+          position.y += (targetSwimY - position.y) * (1 - Math.exp(-7.5 * safeDt));
+        }
+
         photoZoomDistance = clamp(photoZoomDistance - input.moveY * 4.5 * safeDt, 2.2, 9.0);
         targetCameraYaw -= input.moveX * 1.4 * safeDt;
 
-        const animState: AnimationState = waveTimer > 0 ? 'wave' : 'idle';
+        const animState: AnimationState = waveTimer > 0 ? 'wave' : isSwimming ? 'swim' : 'idle';
         character.setAnimation(animState, 0);
         character.root.position.copy(position);
         character.root.rotation.y = facingYaw;
       } else {
+        if (swimReenterCooldown > 0) {
+          swimReenterCooldown = Math.max(0, swimReenterCooldown - safeDt);
+        }
+
         // Input magnitude for movement & auto-sprint
         const inputMag = Math.min(1, Math.hypot(input.moveX, input.moveY));
         const isSprinting = input.sprintHeld || inputMag > 0.78;
@@ -263,14 +249,37 @@ export function createPlayerController(
           moveDir.normalize();
         }
 
-        // Shallow water slowdown factor
+        // Check swim entry before movement acceleration
         const currentGroundY = terrain.getHeightAt(position.x, position.z);
-        const isWading = isGrounded && currentGroundY < terrain.waterLevel;
+        if (
+          !isSwimming &&
+          swimReenterCooldown <= 0 &&
+          currentGroundY < terrain.waterLevel - 0.30 &&
+          position.y <= terrain.waterLevel + 0.15 &&
+          velocity.y <= 0.5
+        ) {
+          isSwimming = true;
+          isGrounded = false;
+          jumpsUsed = 0;
+          velocity.y *= 0.25;
+          if (isGliding) {
+            isGliding = false;
+            character.setGliderVisible(false);
+          }
+          sound.playFootstep('water');
+        }
+
+        // Shallow water slowdown factor when wading
+        const isWading = !isSwimming && isGrounded && currentGroundY < terrain.waterLevel;
         const waterSpeedMult = isWading ? 0.78 : 1.0;
 
-        const targetSpeed = isGliding
-          ? GLIDE_SPEED
-          : (isSprinting ? RUN_SPEED : WALK_SPEED) * waterSpeedMult;
+        const targetSpeed = isSwimming
+          ? isSprinting
+            ? SWIM_SPRINT_SPEED
+            : SWIM_SPEED
+          : isGliding
+            ? GLIDE_SPEED
+            : (isSprinting ? RUN_SPEED : WALK_SPEED) * waterSpeedMult;
 
         let targetVx = moveDir.x * targetSpeed;
         let targetVz = moveDir.z * targetSpeed;
@@ -281,7 +290,15 @@ export function createPlayerController(
           targetVz = Math.cos(facingYaw) * (GLIDE_SPEED * 0.55);
         }
 
-        const accelLambda = isGrounded ? 12.0 : isGliding ? 4.5 : 6.0;
+        const accelLambda = isSwimming
+          ? inputMag > 0.05
+            ? 5.2
+            : 3.2
+          : isGrounded
+            ? 12.0
+            : isGliding
+              ? 4.5
+              : 6.0;
         const accelFactor = 1 - Math.exp(-accelLambda * safeDt);
         velocity.x += (targetVx - velocity.x) * accelFactor;
         velocity.z += (targetVz - velocity.z) * accelFactor;
@@ -300,9 +317,19 @@ export function createPlayerController(
           jumpBufferTimer = Math.max(0, jumpBufferTimer - safeDt);
         }
 
-        // Jump & Double-jump execution
+        // Jump, Dolphin-hop from water, & Double-jump execution
         if (jumpBufferTimer > 0) {
-          if (coyoteTimer > 0 && jumpsUsed === 0) {
+          if (isSwimming) {
+            velocity.y = SWIM_JUMP_VELOCITY;
+            isSwimming = false;
+            isGrounded = false;
+            coyoteTimer = 0;
+            jumpBufferTimer = 0;
+            jumpsUsed = 1;
+            swimReenterCooldown = 0.25;
+            waveTimer = 0;
+            sound.playJump();
+          } else if (coyoteTimer > 0 && jumpsUsed === 0) {
             velocity.y = JUMP_VELOCITY;
             isGrounded = false;
             coyoteTimer = 0;
@@ -326,9 +353,10 @@ export function createPlayerController(
         // Glider activation while falling in midair
         const wantsGlide =
           !isGrounded &&
+          !isSwimming &&
           (input.jumpHeld || input.glideHeld) &&
           velocity.y < -0.5 &&
-          position.y - currentGroundY > 0.65;
+          position.y - Math.max(currentGroundY, terrain.waterLevel) > 0.65;
 
         if (wantsGlide && !isGliding) {
           isGliding = true;
@@ -339,8 +367,14 @@ export function createPlayerController(
           character.setGliderVisible(false);
         }
 
-        // Vertical physics
-        if (isGliding) {
+        // Vertical physics & buoyancy
+        if (isSwimming) {
+          const swimHorizSpeed = Math.hypot(velocity.x, velocity.z);
+          swimBobPhase += safeDt * (2.6 + (swimHorizSpeed / SWIM_SPRINT_SPEED) * 2.2);
+          const targetSwimY = terrain.waterLevel - 0.34 + Math.sin(swimBobPhase) * 0.05;
+          position.y += (targetSwimY - position.y) * (1 - Math.exp(-7.5 * safeDt));
+          velocity.y = 0;
+        } else if (isGliding) {
           velocity.y -= GRAVITY * 0.35 * safeDt;
           if (velocity.y < GLIDE_MAX_FALL_SPEED) {
             velocity.y += (GLIDE_MAX_FALL_SPEED - velocity.y) * (1 - Math.exp(-10 * safeDt));
@@ -351,20 +385,46 @@ export function createPlayerController(
 
         // Integrate position
         position.x += velocity.x * safeDt;
-        position.y += velocity.y * safeDt;
+        if (!isSwimming) {
+          position.y += velocity.y * safeDt;
+        }
         position.z += velocity.z * safeDt;
 
-        // Resolve circle-circle colliders and island water boundaries
+        // Resolve circle-circle colliders and generous ocean boundary
         resolveColliders();
-        resolveWorldBoundsAndWater(safeDt);
+        resolveWorldBounds(safeDt);
 
-        // Ground snap / landing check
-        const groundY = Math.max(
-          terrain.getHeightAt(position.x, position.z),
-          terrain.waterLevel - 0.55
-        );
+        // Swim transition & ground snap / landing check
+        const groundY = terrain.getHeightAt(position.x, position.z);
 
-        if (position.y <= groundY + 0.04 && velocity.y <= 0) {
+        if (isSwimming) {
+          if (groundY >= terrain.waterLevel - 0.25) {
+            // Seamlessly walk back onto the sandy beach
+            isSwimming = false;
+            isGrounded = true;
+            position.y = Math.max(position.y, groundY);
+            velocity.y = 0;
+            jumpsUsed = 0;
+          } else {
+            isGrounded = false;
+          }
+        } else if (
+          swimReenterCooldown <= 0 &&
+          groundY < terrain.waterLevel - 0.30 &&
+          position.y <= terrain.waterLevel + 0.15 &&
+          velocity.y <= 0.5
+        ) {
+          // Splash into ocean swimming
+          isSwimming = true;
+          isGrounded = false;
+          jumpsUsed = 0;
+          velocity.y = 0;
+          if (isGliding) {
+            isGliding = false;
+            character.setGliderVisible(false);
+          }
+          sound.playFootstep('water');
+        } else if (position.y <= groundY + 0.04 && velocity.y <= 0) {
           position.y = groundY;
           velocity.y = 0;
           if (!isGrounded) {
@@ -374,9 +434,7 @@ export function createPlayerController(
               character.setGliderVisible(false);
             }
             const landBiome: BiomeId =
-              terrain.getHeightAt(position.x, position.z) < terrain.waterLevel
-                ? 'water'
-                : terrain.getBiomeAt(position.x, position.z);
+              groundY < terrain.waterLevel ? 'water' : terrain.getBiomeAt(position.x, position.z);
             sound.playFootstep(landBiome);
           }
         } else if (position.y > groundY + 0.12) {
@@ -388,19 +446,33 @@ export function createPlayerController(
         if (horizSpeed > 0.25) {
           const targetYaw = Math.atan2(velocity.x, velocity.z);
           const diff = shortestAngleDiff(facingYaw, targetYaw);
-          const turnLambda = isGliding ? 5.5 : 11.0;
+          const turnLambda = isSwimming ? 7.5 : isGliding ? 5.5 : 11.0;
           facingYaw += diff * (1 - Math.exp(-turnLambda * safeDt));
         }
 
-        // Footsteps when moving on ground
-        if (isGrounded && horizSpeed > 0.8) {
+        // Water splashes while paddling or footsteps when moving on ground
+        if (isSwimming) {
+          footstepTimer = 0.08;
+          if (horizSpeed > 0.5) {
+            const splashInterval = clamp(
+              0.62 - (horizSpeed / SWIM_SPRINT_SPEED) * 0.24,
+              0.34,
+              0.62
+            );
+            swimSplashTimer -= safeDt;
+            if (swimSplashTimer <= 0) {
+              sound.playFootstep('water');
+              swimSplashTimer = splashInterval;
+            }
+          } else {
+            swimSplashTimer = 0.18;
+          }
+        } else if (isGrounded && horizSpeed > 0.8) {
           const stepInterval = clamp(0.5 - (horizSpeed / RUN_SPEED) * 0.22, 0.26, 0.48);
           footstepTimer -= safeDt;
           if (footstepTimer <= 0) {
             const stepBiome: BiomeId =
-              terrain.getHeightAt(position.x, position.z) < terrain.waterLevel
-                ? 'water'
-                : terrain.getBiomeAt(position.x, position.z);
+              groundY < terrain.waterLevel ? 'water' : terrain.getBiomeAt(position.x, position.z);
             sound.playFootstep(stepBiome);
             footstepTimer = stepInterval;
           }
@@ -409,27 +481,32 @@ export function createPlayerController(
         }
 
         // Update character animation state
-        const speedRatio = clamp(horizSpeed / RUN_SPEED, 0, 1);
-        let animState: AnimationState;
-        if (!isGrounded) {
-          if (isGliding) {
-            animState = 'glide';
-          } else if (velocity.y > 0.5) {
-            animState = 'jump';
-          } else {
-            animState = 'fall';
-          }
-        } else if (waveTimer > 0 && horizSpeed < 1.5) {
-          animState = 'wave';
-        } else if (horizSpeed > 6.2) {
-          animState = 'run';
-        } else if (horizSpeed > 0.45) {
-          animState = 'walk';
+        if (isSwimming) {
+          const swimSpeedRatio = clamp(horizSpeed / SWIM_SPRINT_SPEED, 0, 1);
+          character.setAnimation('swim', swimSpeedRatio);
         } else {
-          animState = 'idle';
-        }
+          const speedRatio = clamp(horizSpeed / RUN_SPEED, 0, 1);
+          let animState: AnimationState;
+          if (!isGrounded) {
+            if (isGliding) {
+              animState = 'glide';
+            } else if (velocity.y > 0.5) {
+              animState = 'jump';
+            } else {
+              animState = 'fall';
+            }
+          } else if (waveTimer > 0 && horizSpeed < 1.5) {
+            animState = 'wave';
+          } else if (horizSpeed > 6.2) {
+            animState = 'run';
+          } else if (horizSpeed > 0.45) {
+            animState = 'walk';
+          } else {
+            animState = 'idle';
+          }
 
-        character.setAnimation(animState, speedRatio);
+          character.setAnimation(animState, speedRatio);
+        }
         character.root.position.copy(position);
         character.root.rotation.y = facingYaw;
       }
@@ -439,7 +516,11 @@ export function createPlayerController(
       const horizCamDist = Math.cos(cameraPitch) * activeDist;
       const vertCamDist = Math.sin(cameraPitch) * activeDist;
 
-      desiredLookTarget.set(position.x, position.y + (isPhotoMode ? 1.2 : 1.38), position.z);
+      desiredLookTarget.set(
+        position.x,
+        position.y + (isPhotoMode ? 1.2 : isSwimming ? 0.95 : 1.38),
+        position.z
+      );
       desiredCamPos.set(
         desiredLookTarget.x + Math.sin(cameraYaw) * horizCamDist,
         desiredLookTarget.y + vertCamDist,
@@ -480,6 +561,7 @@ export function createPlayerController(
         isGrounded,
         isGliding,
         isWaving: waveTimer > 0,
+        isSwimming,
         currentBiome,
       };
     },

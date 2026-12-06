@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.starlightisle.adventure',
-  appName: 'Starlight Isle',
+  appId: 'com.cotyledonlab.rosesbirdieadventure',
+  appName: "Rose's Birdie Adventure",
   webDir: 'dist',
   server: {
     androidScheme: 'https',

@@ -17,6 +17,8 @@ interface SkyKeyframe {
   hemiIntensity: number;
   dirColor: THREE.Color;
   dirIntensity: number;
+  ambientColor: THREE.Color;
+  ambientIntensity: number;
   cloudTint: THREE.Color;
   cloudEmissive: THREE.Color;
   starOpacity: number;
@@ -40,11 +42,13 @@ const KEYFRAMES: SkyKeyframe[] = [
     fogDensity: 0.0034,
     hemiSky: new THREE.Color('#7c92db'),
     hemiGround: new THREE.Color('#383e63'),
-    hemiIntensity: 0.82,
+    hemiIntensity: 0.78,
     dirColor: new THREE.Color('#c2d3ff'),
-    dirIntensity: 0.65,
-    cloudTint: new THREE.Color('#5f6ea8'),
-    cloudEmissive: new THREE.Color('#28315c'),
+    dirIntensity: 0.68,
+    ambientColor: new THREE.Color('#4a5899'),
+    ambientIntensity: 0.22,
+    cloudTint: new THREE.Color('#6675b3'),
+    cloudEmissive: new THREE.Color('#2d3666'),
     starOpacity: 1.0,
   },
   {
@@ -56,11 +60,13 @@ const KEYFRAMES: SkyKeyframe[] = [
     fogDensity: 0.0038,
     hemiSky: new THREE.Color('#a48fc7'),
     hemiGround: new THREE.Color('#4d4663'),
-    hemiIntensity: 0.85,
+    hemiIntensity: 0.82,
     dirColor: new THREE.Color('#f7b8a8'),
-    dirIntensity: 0.68,
-    cloudTint: new THREE.Color('#c79bbf'),
-    cloudEmissive: new THREE.Color('#4d3b5c'),
+    dirIntensity: 0.72,
+    ambientColor: new THREE.Color('#8a72a6'),
+    ambientIntensity: 0.2,
+    cloudTint: new THREE.Color('#cca0c4'),
+    cloudEmissive: new THREE.Color('#544066'),
     starOpacity: 0.55,
   },
   {
@@ -69,14 +75,16 @@ const KEYFRAMES: SkyKeyframe[] = [
     horizon: new THREE.Color('#ffbe94'),
     nadir: new THREE.Color('#5a5a8c'),
     sunGlow: new THREE.Color('#ffd991'),
-    fogDensity: 0.0035,
-    hemiSky: new THREE.Color('#ffd3ba'),
-    hemiGround: new THREE.Color('#706b66'),
-    hemiIntensity: 0.95,
-    dirColor: new THREE.Color('#ffc987'),
-    dirIntensity: 1.15,
-    cloudTint: new THREE.Color('#ffdfc7'),
-    cloudEmissive: new THREE.Color('#7a4e42'),
+    fogDensity: 0.0034,
+    hemiSky: new THREE.Color('#ffd6bd'),
+    hemiGround: new THREE.Color('#756f6a'),
+    hemiIntensity: 0.9,
+    dirColor: new THREE.Color('#ffca8a'),
+    dirIntensity: 1.24,
+    ambientColor: new THREE.Color('#ffccb3'),
+    ambientIntensity: 0.18,
+    cloudTint: new THREE.Color('#ffe3cc'),
+    cloudEmissive: new THREE.Color('#82555c'),
     starOpacity: 0.05,
   },
   {
@@ -85,30 +93,34 @@ const KEYFRAMES: SkyKeyframe[] = [
     horizon: new THREE.Color('#bfe8ff'),
     nadir: new THREE.Color('#5a9bb8'),
     sunGlow: new THREE.Color('#fff2c4'),
-    fogDensity: 0.0026,
-    hemiSky: new THREE.Color('#b8e6ff'),
-    hemiGround: new THREE.Color('#68875b'),
-    hemiIntensity: 0.95,
-    dirColor: new THREE.Color('#fff1cf'),
-    dirIntensity: 1.45,
+    fogDensity: 0.0025,
+    hemiSky: new THREE.Color('#c2eaff'),
+    hemiGround: new THREE.Color('#709462'),
+    hemiIntensity: 0.92,
+    dirColor: new THREE.Color('#ffefc7'),
+    dirIntensity: 1.54,
+    ambientColor: new THREE.Color('#bfe6ff'),
+    ambientIntensity: 0.2,
     cloudTint: new THREE.Color('#ffffff'),
-    cloudEmissive: new THREE.Color('#475666'),
+    cloudEmissive: new THREE.Color('#5c70a3'),
     starOpacity: 0.0,
   },
   {
-    t: 0.5, // Midday — bright vibrant sky blue + warm sun
-    zenith: new THREE.Color('#2e8ef2'),
-    horizon: new THREE.Color('#b5ebff'),
+    t: 0.5, // Midday — bright vibrant sky blue + warm Pixar-like sun
+    zenith: new THREE.Color('#2b8df2'),
+    horizon: new THREE.Color('#b8edff'),
     nadir: new THREE.Color('#5aa8c9'),
     sunGlow: new THREE.Color('#fff6d6'),
-    fogDensity: 0.0022,
-    hemiSky: new THREE.Color('#bde8ff'),
-    hemiGround: new THREE.Color('#6d915c'),
-    hemiIntensity: 1.0,
-    dirColor: new THREE.Color('#fff7e0'),
-    dirIntensity: 1.65,
+    fogDensity: 0.0021,
+    hemiSky: new THREE.Color('#c7edff'),
+    hemiGround: new THREE.Color('#78a164'),
+    hemiIntensity: 0.94,
+    dirColor: new THREE.Color('#fff3d1'),
+    dirIntensity: 1.72,
+    ambientColor: new THREE.Color('#b5e4ff'),
+    ambientIntensity: 0.2,
     cloudTint: new THREE.Color('#ffffff'),
-    cloudEmissive: new THREE.Color('#4e6275'),
+    cloudEmissive: new THREE.Color('#6277ab'),
     starOpacity: 0.0,
   },
   {
@@ -117,14 +129,16 @@ const KEYFRAMES: SkyKeyframe[] = [
     horizon: new THREE.Color('#ffe0ad'),
     nadir: new THREE.Color('#667e99'),
     sunGlow: new THREE.Color('#ffd88a'),
-    fogDensity: 0.0028,
-    hemiSky: new THREE.Color('#ffe2bd'),
-    hemiGround: new THREE.Color('#6e7854'),
-    hemiIntensity: 0.95,
-    dirColor: new THREE.Color('#ffd896'),
-    dirIntensity: 1.4,
-    cloudTint: new THREE.Color('#fff0db'),
-    cloudEmissive: new THREE.Color('#695343'),
+    fogDensity: 0.0027,
+    hemiSky: new THREE.Color('#ffe3be'),
+    hemiGround: new THREE.Color('#758058'),
+    hemiIntensity: 0.9,
+    dirColor: new THREE.Color('#ffd691'),
+    dirIntensity: 1.48,
+    ambientColor: new THREE.Color('#ffd9b5'),
+    ambientIntensity: 0.18,
+    cloudTint: new THREE.Color('#fff2de'),
+    cloudEmissive: new THREE.Color('#786168'),
     starOpacity: 0.0,
   },
   {
@@ -133,14 +147,16 @@ const KEYFRAMES: SkyKeyframe[] = [
     horizon: new THREE.Color('#ff8c7a'),
     nadir: new THREE.Color('#4a3c63'),
     sunGlow: new THREE.Color('#ffbd6b'),
-    fogDensity: 0.0036,
-    hemiSky: new THREE.Color('#ffab9c'),
-    hemiGround: new THREE.Color('#5e4d61'),
-    hemiIntensity: 0.9,
-    dirColor: new THREE.Color('#ffa270'),
-    dirIntensity: 1.1,
-    cloudTint: new THREE.Color('#ffc4b8'),
-    cloudEmissive: new THREE.Color('#783a42'),
+    fogDensity: 0.0035,
+    hemiSky: new THREE.Color('#ffb3a3'),
+    hemiGround: new THREE.Color('#635066'),
+    hemiIntensity: 0.86,
+    dirColor: new THREE.Color('#ffa370'),
+    dirIntensity: 1.18,
+    ambientColor: new THREE.Color('#f09ea8'),
+    ambientIntensity: 0.18,
+    cloudTint: new THREE.Color('#ffcabf'),
+    cloudEmissive: new THREE.Color('#85485c'),
     starOpacity: 0.18,
   },
   {
@@ -149,14 +165,16 @@ const KEYFRAMES: SkyKeyframe[] = [
     horizon: new THREE.Color('#70538c'),
     nadir: new THREE.Color('#1a1f47'),
     sunGlow: new THREE.Color('#9c6b9e'),
-    fogDensity: 0.0036,
+    fogDensity: 0.0035,
     hemiSky: new THREE.Color('#8e85c4'),
     hemiGround: new THREE.Color('#3e3b5e'),
-    hemiIntensity: 0.84,
+    hemiIntensity: 0.8,
     dirColor: new THREE.Color('#c2c7f7'),
-    dirIntensity: 0.68,
-    cloudTint: new THREE.Color('#7d75ab'),
-    cloudEmissive: new THREE.Color('#322f59'),
+    dirIntensity: 0.72,
+    ambientColor: new THREE.Color('#6b639e'),
+    ambientIntensity: 0.2,
+    cloudTint: new THREE.Color('#827ab3'),
+    cloudEmissive: new THREE.Color('#383466'),
     starOpacity: 0.82,
   },
   {
@@ -168,11 +186,13 @@ const KEYFRAMES: SkyKeyframe[] = [
     fogDensity: 0.0034,
     hemiSky: new THREE.Color('#7c92db'),
     hemiGround: new THREE.Color('#383e63'),
-    hemiIntensity: 0.82,
+    hemiIntensity: 0.78,
     dirColor: new THREE.Color('#c2d3ff'),
-    dirIntensity: 0.65,
-    cloudTint: new THREE.Color('#5f6ea8'),
-    cloudEmissive: new THREE.Color('#28315c'),
+    dirIntensity: 0.68,
+    ambientColor: new THREE.Color('#4a5899'),
+    ambientIntensity: 0.22,
+    cloudTint: new THREE.Color('#6675b3'),
+    cloudEmissive: new THREE.Color('#2d3666'),
     starOpacity: 1.0,
   },
 ];
@@ -189,11 +209,13 @@ function lerpKeyframe(
     hemiSky: THREE.Color;
     hemiGround: THREE.Color;
     dirColor: THREE.Color;
+    ambientColor: THREE.Color;
     cloudTint: THREE.Color;
     cloudEmissive: THREE.Color;
     fogDensity: number;
     hemiIntensity: number;
     dirIntensity: number;
+    ambientIntensity: number;
     starOpacity: number;
   }
 ): void {
@@ -205,12 +227,27 @@ function lerpKeyframe(
   out.hemiSky.copy(a.hemiSky).lerp(b.hemiSky, s);
   out.hemiGround.copy(a.hemiGround).lerp(b.hemiGround, s);
   out.dirColor.copy(a.dirColor).lerp(b.dirColor, s);
+  out.ambientColor.copy(a.ambientColor).lerp(b.ambientColor, s);
   out.cloudTint.copy(a.cloudTint).lerp(b.cloudTint, s);
   out.cloudEmissive.copy(a.cloudEmissive).lerp(b.cloudEmissive, s);
   out.fogDensity = a.fogDensity + (b.fogDensity - a.fogDensity) * s;
   out.hemiIntensity = a.hemiIntensity + (b.hemiIntensity - a.hemiIntensity) * s;
   out.dirIntensity = a.dirIntensity + (b.dirIntensity - a.dirIntensity) * s;
+  out.ambientIntensity = a.ambientIntensity + (b.ambientIntensity - a.ambientIntensity) * s;
   out.starOpacity = a.starOpacity + (b.starOpacity - a.starOpacity) * s;
+}
+
+function isMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+  if (typeof window !== 'undefined') {
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    if (coarse && Math.min(window.innerWidth, window.innerHeight) < 1024) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function createStarfield(): {
@@ -314,14 +351,38 @@ function createClouds(scene: THREE.Scene): {
 } {
   const cloudMaterial = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    emissive: '#4e6275',
-    emissiveIntensity: 0.35,
-    roughness: 0.95,
+    emissive: '#6277ab',
+    emissiveIntensity: 0.3,
+    roughness: 0.92,
     metalness: 0.0,
-    flatShading: true,
+    vertexColors: true,
+    flatShading: false,
   });
 
-  const puffGeom = new THREE.IcosahedronGeometry(1, 1);
+  // Smooth 16x12 sphere puffs with warm sunlit tops & soft lavender-blue undersides
+  const puffGeom = new THREE.SphereGeometry(1, 16, 12);
+  const posAttr = puffGeom.getAttribute('position') as THREE.BufferAttribute;
+  const puffColors = new Float32Array(posAttr.count * 3);
+  const topColor = new THREE.Color('#fffdf7');
+  const midColor = new THREE.Color('#eef2ff');
+  const bottomColor = new THREE.Color('#b3c1f0');
+  const tmpColor = new THREE.Color();
+
+  for (let i = 0; i < posAttr.count; i++) {
+    const y = posAttr.getY(i);
+    if (y >= 0) {
+      const t = THREE.MathUtils.smoothstep(y, 0, 0.78);
+      tmpColor.copy(midColor).lerp(topColor, t);
+    } else {
+      const t = THREE.MathUtils.smoothstep(-y, 0, 0.78);
+      tmpColor.copy(midColor).lerp(bottomColor, t);
+    }
+    puffColors[i * 3] = tmpColor.r;
+    puffColors[i * 3 + 1] = tmpColor.g;
+    puffColors[i * 3 + 2] = tmpColor.b;
+  }
+  puffGeom.setAttribute('color', new THREE.BufferAttribute(puffColors, 3));
+
   const clouds: CloudEntry[] = [];
 
   let seed = 88321;
@@ -333,25 +394,34 @@ function createClouds(scene: THREE.Scene): {
   const cloudCount = 18;
   for (let i = 0; i < cloudCount; i++) {
     const group = new THREE.Group();
-    const puffCount = 4 + Math.floor(rand() * 3);
+    const puffCount = 5 + Math.floor(rand() * 3);
 
     for (let p = 0; p < puffCount; p++) {
       const puff = new THREE.Mesh(puffGeom, cloudMaterial);
-      const offsetX = (p - (puffCount - 1) * 0.5) * (2.6 + rand() * 0.9);
-      const offsetY = (1 - Math.abs(p - (puffCount - 1) * 0.5) * 0.45) * 1.15 + (rand() - 0.5) * 0.4;
-      const offsetZ = (rand() - 0.5) * 1.8;
-      const scaleBase = 2.4 + (1 - Math.abs(p - (puffCount - 1) * 0.5) * 0.3) * 1.8 + rand() * 0.6;
+      const u = p / Math.max(1, puffCount - 1) - 0.5;
+      const arc = Math.cos(u * Math.PI);
+      const offsetX = u * (9.5 + rand() * 2.2);
+      const offsetY = arc * 1.45 + (rand() - 0.45) * 0.45;
+      const offsetZ = (rand() - 0.5) * 2.4;
+      const scaleBase = 2.2 + arc * 1.9 + rand() * 0.55;
 
       puff.position.set(offsetX, offsetY, offsetZ);
-      puff.scale.set(scaleBase * 1.2, scaleBase * 0.78, scaleBase * 0.95);
+      puff.scale.set(scaleBase * 1.28, scaleBase * 0.76, scaleBase * 1.02);
       puff.rotation.y = rand() * Math.PI;
       group.add(puff);
     }
 
+    // Add a plump sunlit upper billow puff so every cloud reads soft and sculpted
+    const crownPuff = new THREE.Mesh(puffGeom, cloudMaterial);
+    crownPuff.position.set((rand() - 0.5) * 1.8, 1.85 + rand() * 0.4, (rand() - 0.5) * 0.9);
+    const crownScale = 2.4 + rand() * 0.7;
+    crownPuff.scale.set(crownScale * 1.15, crownScale * 0.82, crownScale * 0.98);
+    group.add(crownPuff);
+
     const overallScale = 0.95 + rand() * 0.85;
     group.scale.setScalar(overallScale);
 
-    const x = -165 + (i / cloudCount) * 330 + (rand() - 0.5) * 24;
+    const x = -180 + (i / cloudCount) * 360 + (rand() - 0.5) * 22;
     const baseY = 48 + rand() * 24;
     const z = -125 + rand() * 250;
     group.position.set(x, baseY, z);
@@ -372,8 +442,8 @@ function createClouds(scene: THREE.Scene): {
 export function createSkyAndLighting(scene: THREE.Scene): SkyAndLightingSystem {
   // Atmospheric shader sky dome
   const skyUniforms = {
-    uZenith: { value: new THREE.Color('#2e8ef2') },
-    uHorizon: { value: new THREE.Color('#b5ebff') },
+    uZenith: { value: new THREE.Color('#2b8df2') },
+    uHorizon: { value: new THREE.Color('#b8edff') },
     uNadir: { value: new THREE.Color('#5aa8c9') },
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uSunGlow: { value: new THREE.Color('#fff6d6') },
@@ -508,30 +578,34 @@ export function createSkyAndLighting(scene: THREE.Scene): SkyAndLightingSystem {
   const { points: starPoints, uniforms: starUniforms } = createStarfield();
   scene.add(starPoints);
 
-  // Drifting stylized clouds
+  // Drifting smooth clouds
   const { clouds, cloudMaterial } = createClouds(scene);
 
-  // Lighting: Hemisphere + Directional (mobile-friendly 1024x1024 shadow map)
-  const hemiLight = new THREE.HemisphereLight('#bde8ff', '#6d915c', 1.0);
+  // Pixar-inspired sunlit lighting rig: Hemisphere + sky-matched Ambient bounce + Directional Sun/Moon
+  const hemiLight = new THREE.HemisphereLight('#c7edff', '#78a164', 0.94);
   scene.add(hemiLight);
 
-  const dirLight = new THREE.DirectionalLight('#fff7e0', 1.6);
+  const ambientBounce = new THREE.AmbientLight('#b5e4ff', 0.2);
+  scene.add(ambientBounce);
+
+  const shadowMapSize = isMobileDevice() ? 1024 : 2048;
+  const dirLight = new THREE.DirectionalLight('#fff3d1', 1.72);
   dirLight.castShadow = true;
-  dirLight.shadow.mapSize.set(1024, 1024);
-  dirLight.shadow.camera.near = 2;
-  dirLight.shadow.camera.far = 190;
-  const shadowExtent = 46;
+  dirLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+  dirLight.shadow.camera.near = 10;
+  dirLight.shadow.camera.far = 165;
+  const shadowExtent = 38;
   dirLight.shadow.camera.left = -shadowExtent;
   dirLight.shadow.camera.right = shadowExtent;
   dirLight.shadow.camera.top = shadowExtent;
   dirLight.shadow.camera.bottom = -shadowExtent;
-  dirLight.shadow.bias = -0.0005;
+  dirLight.shadow.bias = -0.0004;
   dirLight.shadow.normalBias = 0.03;
   scene.add(dirLight);
   scene.add(dirLight.target);
 
   // Exponential horizon fog
-  const fog = new THREE.FogExp2('#b5ebff', 0.0022);
+  const fog = new THREE.FogExp2('#b8edff', 0.0021);
   scene.fog = fog;
   scene.background = fog.color;
 
@@ -549,11 +623,13 @@ export function createSkyAndLighting(scene: THREE.Scene): SkyAndLightingSystem {
     hemiSky: new THREE.Color(),
     hemiGround: new THREE.Color(),
     dirColor: new THREE.Color(),
+    ambientColor: new THREE.Color(),
     cloudTint: new THREE.Color(),
     cloudEmissive: new THREE.Color(),
-    fogDensity: 0.0022,
-    hemiIntensity: 1.0,
-    dirIntensity: 1.6,
+    fogDensity: 0.0021,
+    hemiIntensity: 0.94,
+    dirIntensity: 1.72,
+    ambientIntensity: 0.2,
     starOpacity: 0.0,
   };
 
@@ -629,16 +705,19 @@ export function createSkyAndLighting(scene: THREE.Scene): SkyAndLightingSystem {
       for (let i = 0; i < clouds.length; i++) {
         const c = clouds[i];
         c.group.position.x += c.speed * dt;
-        if (c.group.position.x > 180) {
-          c.group.position.x = -180;
+        if (c.group.position.x > 200) {
+          c.group.position.x = -200;
         }
         c.group.position.y = c.baseY + Math.sin(elapsed * 0.45 + c.bobPhase) * c.bobAmp;
       }
 
-      // Update HemisphereLight & Fog
+      // Update HemisphereLight, Ambient bounce & Fog
       hemiLight.color.copy(state.hemiSky);
       hemiLight.groundColor.copy(state.hemiGround);
       hemiLight.intensity = state.hemiIntensity;
+
+      ambientBounce.color.copy(state.ambientColor);
+      ambientBounce.intensity = state.ambientIntensity;
 
       fog.color.copy(state.horizon);
       fog.density = state.fogDensity;
